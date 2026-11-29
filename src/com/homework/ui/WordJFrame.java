@@ -236,17 +236,15 @@ public class WordJFrame extends JFrame implements ActionListener,KeyListener {
         outer.setOpaque(false);                    // 必须透明，才能露出背景图
         outer.add(root);
 
-        // ===== 背景图：Images/bg_word_dark.png（深色版，相对路径以项目根目录为基准） =====
-        Image bgImage = new ImageIcon("Images/bg_word_dark.png").getImage();
-
-        // 背景面板：铺满整个窗口，把图片拉伸绘制到面板大小，再叠原有内容
+        // 背景：浅色底 + 与主页面一致的壁纸（blue=纯色，brown=棕色渐变），由 MainJFrame 统一绘制
         JPanel bgPanel = new JPanel(new BorderLayout()) {
             @Override
             protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
                 Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-                g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                g2.drawImage(bgImage, 0, 0, getWidth(), getHeight(), this);   // 铺满整个内容区
+                g2.setColor(new Color(0xF5FAFE));
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                MainJFrame.drawWallpaper(g2, getWidth(), getHeight());
                 g2.dispose();
             }
         };
@@ -277,6 +275,8 @@ public class WordJFrame extends JFrame implements ActionListener,KeyListener {
                 ErrCount++;
                 list.add(new Word(sp.findWord(count)));
                 JOptionPane.showMessageDialog(this, sp.findWord(count).getTranslate());
+            } else {
+                MainJFrame.todayDone++;   // 只有拼写正确才累计到主页“今日单词”进度条
             }
             count++;
 

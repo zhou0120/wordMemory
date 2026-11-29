@@ -17,6 +17,9 @@ import java.awt.event.ComponentEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.FontMetrics;
+import java.awt.Image;
+import java.awt.AlphaComposite;
+import javax.imageio.ImageIO;
 import com.homework.Service.FileLoadService;
 import com.homework.domain.Word;
 import java.io.File;
@@ -46,6 +49,7 @@ public class MainJFrame extends JFrame implements ActionListener{
 
     JMenuItem Item1;
     JMenuItem Item2;
+    JMenuItem Item3;
     JMenuItem aboutItem;
 
 
@@ -58,10 +62,19 @@ public class MainJFrame extends JFrame implements ActionListener{
     JLabel brandLabel;
     JLabel userNameLabel;
     JLabel surnameBadge;
+    // 顶部右上角：今日目标（50/100/150，双击可自定义数量）
+    JLabel goalLabel;
+    GoalSelector goalSelector;
+    // 今日目标总量（进度条的 y），默认 50；static 让返回主页时值不丢
+    static int dailyGoal = 50;
+    // 今日已背诵数量（进度条的 x），static 跨主页重建保留
+    static int todayDone = 0;
     // 中部按钮和今日单词
     JButton centerButton;
-    // 中部：词库多选下拉（放在“开始背诵”右边）
+    // 中部：词库多选下拉（放在“开始背诵”左边）
     LibrarySelector librarySelector;
+    // 中部最左：今日单词 + 进度条（x/y）
+    TodayProgress todayProgress;
     // 底部：导入卡片
     ImportCard importCard;
     ReviewCard reviewCard;
@@ -69,6 +82,10 @@ public class MainJFrame extends JFrame implements ActionListener{
     JLabel centerLabel;
     // 当前登录用户名：打开拼写页时带过去，拼写页点“返回”才能回到同一个用户的主页面
     String userName = "";
+
+    // 壁纸：null 表示用浅色纯色主题（blue）；static 让从拼写页返回、主页面重建后选择仍保留
+    static Image wallpaperImage = null;
+    static final float WALLPAPER_ALPHA = 0.18f;   // 壁纸不透明度，调低避免喧宾夺主
 
     public MainJFrame(){}
     public MainJFrame(int width,int height, String username){
@@ -93,16 +110,19 @@ public class MainJFrame extends JFrame implements ActionListener{
         jMenuItem1 = new JMenuItem("退出");
         jMenuItem2 = new JMenuItem("重新登录");
 
-        Item1 = new JMenuItem("壁纸1");
-        Item2 = new JMenuItem("壁纸2");
+        Item1 = new JMenuItem("blue");
+        Item2 = new JMenuItem("brown");
+        Item3 = new JMenuItem("pink");
         jMenu_background.add(Item1);
         jMenu_background.add(Item2);
+        jMenu_background.add(Item3);
         aboutItem = new JMenuItem("制作团队");
         jMenuItem1.addActionListener(this);
         jMenuItem2.addActionListener(this);
         aboutItem.addActionListener(this);
         Item1.addActionListener(this);
         Item2.addActionListener(this);
+        Item3.addActionListener(this);
 
 
         jMenu.add(jMenuItem1);
@@ -127,16 +147,22 @@ public class MainJFrame extends JFrame implements ActionListener{
          * 4. 三个区域内部仍是 null 布局，后续直接 setBounds 往里放按钮、标签、图片即可。
          */
         this.userName = (name == null) ? "" : name.trim();   // 记住用户名，供“开始背诵”页返回时使用
-        mainPanel = new JPanel(null);           // 根容器：自己切分
+        // 根容器：自己切分；背景（三段底色 + 可选壁纸）由它统一绘制，保证壁纸在整个窗口连续
+        mainPanel = new JPanel(null){
+            @Override protected void paintComponent(Graphics g){
+                super.paintComponent(g);
+                paintMainBackground(g, getWidth(), getHeight());
+            }
+        };
 
         topPanel = new JPanel(null);            // 上部 1/7
         centerPanel = new JPanel(null);         // 中部 1/7
         bottomPanel = new JPanel(null);         // 下部 5/7
 
-        // 淡色系配色：整体偏浅、干净，下部是很淡的蓝色作为主内容区底色
-        topPanel.setBackground(new Color(0xFFFFFF));       // 上部：纯白
-        centerPanel.setBackground(new Color(0xF5FAFE));    // 中部：极淡蓝白
-        bottomPanel.setBackground(new Color(0xE6F1FB));    // 下部：很淡的蓝色
+        // 三个区域改为透明，让 mainPanel 画的三段底色/壁纸透出来；底色现在由 mainPanel 统一画
+        topPanel.setOpaque(false);
+        centerPanel.setOpaque(false);
+        bottomPanel.setOpaque(false);
 
         mainPanel.add(topPanel);
         mainPanel.add(centerPanel);
@@ -188,6 +214,15 @@ public class MainJFrame extends JFrame implements ActionListener{
                 new Color(0xDCEEFF), 12, new Color(0x1A6FD4), null);
         surnameBadge.setFont(new Font("PingFang SC", Font.BOLD, 14));
         topPanel.add(surnameBadge);
+
+        // 今日目标：标签 + 数量选择器，放在姓氏框左边（右上角区域）
+        goalLabel = new JLabel("今日目标");
+        goalLabel.setFont(new Font("PingFang SC", Font.PLAIN, 13));
+        goalLabel.setForeground(new Color(0x5A6B7C));
+        topPanel.add(goalLabel);
+
+        goalSelector = new GoalSelector(dailyGoal);
+        topPanel.add(goalSelector);
     }
     private void initcenter(){
         // 优化点1：使用 UiKit 的主按钮替换原生按钮，更加圆润好看
@@ -196,7 +231,7 @@ public class MainJFrame extends JFrame implements ActionListener{
         centerButton.addActionListener(this);
         centerPanel.add(centerButton);
 
-        // 词库多选下拉，位置在“开始背诵”右边
+        // 词库多选下拉，位置在“开始背诵”左边
         librarySelector = new LibrarySelector();
         centerPanel.add(librarySelector);
         refreshLibraryList();
@@ -206,6 +241,10 @@ public class MainJFrame extends JFrame implements ActionListener{
         centerLabel.setFont(new Font("PingFang SC", Font.PLAIN, 14));
         centerLabel.setForeground(new Color(0x5A6B7C)); // 换成 UiKit.TEXT_LABEL 的颜色
         centerPanel.add(centerLabel);
+
+        // 最左侧：今日单词 + 进度条
+        todayProgress = new TodayProgress();
+        centerPanel.add(todayProgress);
     }
 
     /** 扫描词库目录下的 .txt，刷新词库下拉的可选项；首次默认全选。 */
@@ -261,19 +300,28 @@ public class MainJFrame extends JFrame implements ActionListener{
         int h = centerPanel.getHeight();
         if (w <= 0 || h <= 0) return;
 
-        int lblW = 130,  lblH = 22;
         int btnW = 140, btnH = 38;
         int selW = 150, selH = 38;
         int gap  = 16;
+        int margin = 22;          // 右边缘留白，和顶部栏保持一致
 
-        // 今日单词(左) + 开始背诵(中) + 词库下拉(右)，整组水平居中
-        int totalW = lblW + gap + btnW + gap + selW;
-        int startX = (w - totalW) / 2;
-        if (startX < 0) startX = 0;
+        // 标签宽度按文字实际宽度取，避免留大片空白
+        int lblW = Math.max(centerLabel.getPreferredSize().width, 110);
+        int lblH = 22;
 
-        centerLabel.setBounds(startX, (h - lblH) / 2, lblW, lblH);
-        centerButton.setBounds(startX + lblW + gap, (h - btnH) / 2, btnW, btnH);
-        librarySelector.setBounds(startX + lblW + gap + btnW + gap, (h - selH) / 2, selW, selH);
+        // 从右往左排：开始背诵(最右) → 词库下拉(其左) → 提示文字(再左)，三者间距保持 gap
+        int btnX = w - margin - btnW;
+        int selX = btnX - gap - selW;
+        int lblX = selX - gap - lblW;
+        if (lblX < margin) lblX = margin;   // 窗口太窄时不让文字顶出左边
+
+        centerButton.setBounds(btnX, (h - btnH) / 2, btnW, btnH);
+        librarySelector.setBounds(selX, (h - selH) / 2, selW, selH);
+        centerLabel.setBounds(lblX, (h - lblH) / 2, lblW, lblH);
+
+        // 最左：今日单词 + 进度条，与按钮同一水平线
+        int tpW = 210, tpH = 38;
+        todayProgress.setBounds(margin, (h - tpH) / 2, tpW, tpH);
     }
 
     private void layoutBottom(){
@@ -316,8 +364,19 @@ public class MainJFrame extends JFrame implements ActionListener{
         int nameX = w - margin - nameSize.width;
         userNameLabel.setBounds(nameX, (h - nameSize.height) / 2, nameSize.width + 2, nameSize.height);
 
-        // 姓氏圆角框：紧挨在用户名左边，与用户名同一水平中线
-        surnameBadge.setBounds(nameX - gap - badgeSize, (h - badgeSize) / 2, badgeSize, badgeSize);
+        // 从右往左依次摆放：用户名 → 姓氏框 → 今日目标选择器 → 今日目标标签
+        int badgeX = nameX - gap - badgeSize;
+        surnameBadge.setBounds(badgeX, (h - badgeSize) / 2, badgeSize, badgeSize);
+
+        int selW = 92, selH = 28;
+        int goalGap = 16;          // 选择器与姓氏框之间的间距
+        int labelGap = 8;          // 标签与选择器之间的间距
+        int selX = badgeX - goalGap - selW;
+        Dimension goalLblSize = goalLabel.getPreferredSize();
+        int lblX = selX - labelGap - goalLblSize.width;
+        if (lblX < margin) lblX = margin;      // 窗口太窄时不让标签顶出左边
+        goalSelector.setBounds(selX, (h - selH) / 2, selW, selH);
+        goalLabel.setBounds(lblX, (h - goalLblSize.height) / 2, goalLblSize.width + 2, goalLblSize.height);
     }
 
     /**
@@ -385,11 +444,83 @@ public class MainJFrame extends JFrame implements ActionListener{
         } else if (obj == centerButton) {
             startReciting();
         }else if(obj == Item1){
-            JOptionPane.showMessageDialog(this,"您已更换壁纸1");
+            setWallpaper("blue");
         }
         else if(obj == Item2){
-            JOptionPane.showMessageDialog(this,"Item2");
+            setWallpaper("brown");
         }
+        else if(obj == Item3){
+            setWallpaper("pink");
+        }
+    }
+
+    /** 画主界面背景：三段浅色底（保持原配色），再按低透明度铺满壁纸（如果有）。 */
+    private void paintMainBackground(Graphics g, int w, int h){
+        Graphics2D g2 = (Graphics2D) g;
+        int unit = h / 7;
+        g2.setColor(new Color(0xFFFFFF));           // 上：纯白
+        g2.fillRect(0, 0, w, unit);
+        g2.setColor(new Color(0xF5FAFE));           // 中：极淡蓝白
+        g2.fillRect(0, unit, w, unit);
+        g2.setColor(new Color(0xE6F1FB));           // 下：淡蓝
+        g2.fillRect(0, unit * 2, w, h - unit * 2);
+
+        // 叠加与全局一致的壁纸（如果有）
+        drawWallpaper(g2, w, h);
+    }
+
+    /** 在给定区域绘制当前壁纸（小图平铺、大图等比铺满）。static，主页面和拼写页共用同一张壁纸。 */
+    static void drawWallpaper(Graphics2D g2, int w, int h){
+        if (wallpaperImage == null) return;
+        int iw = wallpaperImage.getWidth(null);
+        int ih = wallpaperImage.getHeight(null);
+        if (iw <= 0 || ih <= 0) return;
+        Graphics2D g2c = (Graphics2D) g2.create();
+        g2c.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, WALLPAPER_ALPHA));
+        if (iw < w && ih < h) {
+            for (int x = 0; x < w; x += iw) {
+                for (int y = 0; y < h; y += ih) {
+                    g2c.drawImage(wallpaperImage, x, y, null);
+                }
+            }
+        } else {
+            double scale = Math.max(w / (double) iw, h / (double) ih);
+            int dw = (int) Math.ceil(iw * scale);
+            int dh = (int) Math.ceil(ih * scale);
+            g2c.drawImage(wallpaperImage, (w - dw) / 2, (h - dh) / 2, dw, dh, null);
+        }
+        g2c.dispose();
+    }
+
+    /** 切换壁纸：blue = 现在的浅色主题（有 blue 图片则用图片）；brown = 棕色图片。 */
+    private void setWallpaper(String name){
+        Image img = loadWallpaper(name);
+        if (!"blue".equals(name) && img == null) {
+            JOptionPane.showMessageDialog(this,
+                    "还没有找到 " + name + " 壁纸图片。\n请把图片放到：data/wallpapers/" + name + ".png（或 .jpg）",
+                    "缺少壁纸图片", JOptionPane.INFORMATION_MESSAGE);
+            return;   // 没图片就不改变当前壁纸
+        }
+        wallpaperImage = img;   // blue 没有图片时是 null → 回到现在的纯色主题
+        if (mainPanel != null) {
+            mainPanel.repaint();
+        }
+    }
+
+    /** 从 data/wallpapers/ 目录取 name.png/.jpg/.jpeg，找不到返回 null。 */
+    private Image loadWallpaper(String name){
+        String[] exts = {".png", ".jpg", ".jpeg"};
+        for (String ext : exts) {
+            File f = new File("data/wallpapers", name + ext);
+            if (f.exists()) {
+                try {
+                    return ImageIO.read(f);
+                } catch (Exception e) {
+                    return null;
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -438,9 +569,9 @@ public class MainJFrame extends JFrame implements ActionListener{
             librarySelector.selectOnly(dest.getName());   // 导入完默认只背这一个
 
             JOptionPane.showMessageDialog(this,
-                    "导入成功！共 " + count + " 个单词，已加入词库列表。",
+                    "导入成功！共 " + count + " 个单词，已加入词库列表。\n点击“开始背诵”即可开始。",
                     "导入成功", JOptionPane.INFORMATION_MESSAGE);
-            startReciting();
+            // 不再自动开始背诵，停留在主界面，由用户自己点“开始背诵”
         } else {
             JOptionPane.showMessageDialog(this,
                     "文件格式不对，或者文件是空的。\n每行应按：中文释义,音标,英文单词 的格式提供。",
@@ -572,6 +703,180 @@ public class MainJFrame extends JFrame implements ActionListener{
             int[] ys = {cy - 2, cy - 2, cy + 3};
             g2.setColor(new Color(0x8FA3B8));
             g2.fillPolygon(xs, ys, 3);
+
+            g2.dispose();
+        }
+    }
+
+    /**
+     * 今日目标数量选择器：圆角胶囊显示当前数字（如“100 个”）。
+     * 单击弹出 50 / 100 / 150 快捷菜单；双击弹出自定义输入框。
+     * 用一个 250ms 的 Timer 区分单击和双击，避免双击时先闪出快捷菜单。
+     */
+    private class GoalSelector extends JComponent {
+        private int value;
+        private boolean hover;
+        private Timer clickTimer;
+
+        GoalSelector(int initial) {
+            this.value = initial;
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            addMouseListener(new MouseAdapter() {
+                @Override public void mouseEntered(MouseEvent e) { hover = true;  repaint(); }
+                @Override public void mouseExited(MouseEvent e)  { hover = false; repaint(); }
+                @Override public void mouseClicked(MouseEvent e) {
+                    if (e.getClickCount() >= 2) {
+                        if (clickTimer != null) { clickTimer.stop(); clickTimer = null; }
+                        showCustomInput();
+                    } else if (e.getClickCount() == 1) {
+                        if (clickTimer != null) clickTimer.stop();
+                        clickTimer = new Timer(250, ev -> {
+                            showMenu();
+                            clickTimer = null;
+                        });
+                        clickTimer.setRepeats(false);
+                        clickTimer.start();
+                    }
+                }
+            });
+        }
+
+        int getValue() { return value; }
+
+        private void setValue(int v) {
+            this.value = v;
+            MainJFrame.dailyGoal = v;
+            if (todayProgress != null) {
+                todayProgress.repaint();   // y 变了，进度条跟着刷新
+            }
+            repaint();
+        }
+
+        private void showMenu() {
+            JPopupMenu menu = new JPopupMenu();
+            menu.setBorder(BorderFactory.createLineBorder(new Color(0xD8E5F3)));
+            for (int opt : new int[]{50, 100, 150}) {
+                JMenuItem item = new JMenuItem(opt + " 个");
+                item.setFont(new Font("PingFang SC", Font.PLAIN, 13));
+                item.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                if (opt == value) item.setForeground(UiKit.PRIMARY);
+                item.addActionListener(ev -> setValue(opt));
+                menu.add(item);
+            }
+            menu.addSeparator();
+            JMenuItem custom = new JMenuItem("自定义…");
+            custom.setFont(new Font("PingFang SC", Font.PLAIN, 13));
+            custom.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            custom.addActionListener(ev -> showCustomInput());
+            menu.add(custom);
+            menu.show(this, 0, getHeight() + 4);
+        }
+
+        private void showCustomInput() {
+            String input = JOptionPane.showInputDialog(MainJFrame.this,
+                    "输入今日要背诵的单词数量：", value);
+            if (input == null) {
+                return;
+            }
+            try {
+                int v = Integer.parseInt(input.trim());
+                if (v <= 0) {
+                    JOptionPane.showMessageDialog(MainJFrame.this,
+                            "数量必须是正整数。", "输入无效", JOptionPane.WARNING_MESSAGE);
+                    return;
+                }
+                setValue(v);
+            } catch (NumberFormatException ex) {
+                JOptionPane.showMessageDialog(MainJFrame.this,
+                        "请输入有效的数字。", "输入无效", JOptionPane.WARNING_MESSAGE);
+            }
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+
+            int w = getWidth();
+            int h = getHeight();
+
+            g2.setColor(hover ? new Color(0xF7FBFF) : Color.WHITE);
+            g2.fillRoundRect(0, 0, w - 1, h - 1, 12, 12);
+            g2.setColor(hover ? UiKit.PRIMARY : new Color(0xD8E5F3));
+            g2.setStroke(new BasicStroke(1f));
+            g2.drawRoundRect(0, 0, w - 1, h - 1, 12, 12);
+
+            String text = value + " 个";
+            g2.setFont(new Font("PingFang SC", Font.PLAIN, 13));
+            g2.setColor(new Color(0x3C4A5A));
+            FontMetrics fm = g2.getFontMetrics();
+            g2.drawString(text, 12, (h - fm.getHeight()) / 2 + fm.getAscent());
+
+            // 右侧下拉三角
+            int cx = w - 16;
+            int cy = h / 2;
+            int[] xs = {cx - 4, cx + 4, cx};
+            int[] ys = {cy - 2, cy - 2, cy + 3};
+            g2.setColor(new Color(0x8FA3B8));
+            g2.fillPolygon(xs, ys, 3);
+
+            g2.dispose();
+        }
+    }
+
+    /**
+     * 中部最左的“今日单词”进度组件：一行显示 今日单词 [进度条] x/y。
+     * x = 今日已背（MainJFrame.todayDone），y = 今日目标（MainJFrame.dailyGoal）。
+     * 直接读两个 static 字段，外部改完值调用 repaint() 即可。
+     */
+    private class TodayProgress extends JComponent {
+        TodayProgress() {
+            setPreferredSize(new Dimension(210, 38));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+
+            int w = getWidth();
+            int h = getHeight();
+            int x = MainJFrame.todayDone;
+            int y = MainJFrame.dailyGoal;
+
+            // 左侧“今日单词”
+            g2.setFont(new Font("PingFang SC", Font.PLAIN, 14));
+            FontMetrics fmCap = g2.getFontMetrics();
+            String caption = "今日单词";
+            g2.setColor(new Color(0x3C4A5A));
+            g2.drawString(caption, 0, (h - fmCap.getHeight()) / 2 + fmCap.getAscent());
+            int capW = fmCap.stringWidth(caption);
+
+            // 右侧“x/y”
+            String ratio = x + "/" + y;
+            g2.setFont(new Font("PingFang SC", Font.BOLD, 13));
+            FontMetrics fmRatio = g2.getFontMetrics();
+            int ratioW = fmRatio.stringWidth(ratio);
+            int ratioX = w - ratioW;
+            g2.setColor(new Color(0x3C4A5A));
+            g2.drawString(ratio, ratioX, (h - fmRatio.getHeight()) / 2 + fmRatio.getAscent());
+
+            // 中间进度条轨道
+            int trackX = capW + 10;
+            int trackW = Math.max(20, ratioX - 10 - trackX);
+            int trackH = 8;
+            int trackY = (h - trackH) / 2;
+            g2.setColor(new Color(0xE4ECF4));
+            g2.fillRoundRect(trackX, trackY, trackW, trackH, trackH, trackH);
+
+            float p = (y <= 0) ? 0f : Math.min(1f, x / (float) y);
+            int fillW = Math.round(trackW * p);
+            if (fillW > 0) {
+                g2.setColor(UiKit.PRIMARY);
+                g2.fillRoundRect(trackX, trackY, fillW, trackH, trackH, trackH);
+            }
 
             g2.dispose();
         }
