@@ -13,16 +13,11 @@ import java.io.BufferedReader;
 import java.io.FileReader;
 import java.io.IOException;
 
-public class LoginJFrame extends JFrame implements ActionListener, KeyListener {
+public class LoginJFrame extends BaseJFrame implements KeyListener {
+    // 菜单栏相关字段（jMenuBar / jMenu / jMenuItem1 / jMenuItem2 / aboutItem）已由 BaseJFrame 统一提供，这里不再重复声明
     ArrayList<User> users = new ArrayList<>();
     JButton jButton1;
     JButton jButton2;
-    JMenuBar jMenuBar;
-    JMenu aboutmenu;
-    JMenu jMenu;
-    JMenuItem jMenuItem1;
-    JMenuItem jMenuItem2;
-    JMenuItem aboutItem;
     JTextField jTextField;
     JPasswordField jPasswordField;
     public LoginJFrame(){
@@ -35,7 +30,8 @@ public class LoginJFrame extends JFrame implements ActionListener, KeyListener {
         catch (IOException e){
             e.printStackTrace();
         }
-        init_JFrame(width, height);
+        // 窗口尺寸/标题/菜单栏/居中/显示 全部交给基类；内容由下面的 initContent() 画
+        initBaseFrame(width, height, "登录");
     }
 
     private void readUserInfo() throws IOException {
@@ -67,45 +63,14 @@ public class LoginJFrame extends JFrame implements ActionListener, KeyListener {
         return strlist;
     }
 
-    private void init_JFrame(int width, int height){
-        this.setSize(width, height);
-        this.setTitle("登录");
-        this.setAlwaysOnTop(true);//设置窗口总在最上层
-        this.setDefaultCloseOperation(3);//设置窗口关闭操作,关闭一个窗口，虚拟机就停止
-        this.setLayout(null);
-        init_all();
-        this.setLocationRelativeTo(null);
-        this.setVisible(true);
-
-    }
-    private void initMenu(){
-        jMenuBar = new JMenuBar();
-        jMenu = new JMenu("菜单");
-        aboutmenu = new JMenu("关于我们");
-        jMenuItem1 = new JMenuItem("退出");
-        jMenuItem2 = new JMenuItem("重新登录");
-        aboutItem = new JMenuItem("制作团队");
-        jMenuItem1.addActionListener(this);
-        jMenuItem2.addActionListener(this);
-        aboutItem.addActionListener(this);
-
-
-
-        jMenu.add(jMenuItem1);
-        jMenu.add(jMenuItem2);
-        aboutmenu.add(aboutItem);
-        jMenuBar.add(jMenu);
-        jMenuBar.add(aboutmenu);
-        UiKit.styleMenuBar(jMenuBar);
-        this.setJMenuBar(jMenuBar);
-    }
-    private void init_all(){
+    /** 画登录页内容（原来的 init_all，已去掉里面的 initMenu：菜单栏现在由基类建） */
+    @Override
+    protected void initContent(){
         // 主按钮“登录”、文字链接“立即注册”
         jButton1 = new UiKit.PrimaryButton("登录");
         jButton2 = UiKit.linkButton("立即注册");
         jButton1.addActionListener(this);
         jButton2.addActionListener(this);
-        initMenu();
 
         // 圆角输入框
         jTextField = UiKit.textField();
@@ -134,8 +99,9 @@ public class LoginJFrame extends JFrame implements ActionListener, KeyListener {
         content.add(UiKit.formCenter(box), BorderLayout.CENTER);
         this.setContentPane(content);
     }
+    /** 只处理登录页自己的按钮；退出/重新登录/关于我们已由 BaseJFrame 接管 */
     @Override
-    public void actionPerformed(ActionEvent e) {
+    protected void onAction(ActionEvent e){
         Object obj = e.getSource();
         if (obj == jButton1) {
             String username = jTextField.getText();
@@ -163,17 +129,6 @@ public class LoginJFrame extends JFrame implements ActionListener, KeyListener {
             this.dispose();
             new RegisterJFrame(600, 450);
             System.out.println("注册");
-        }
-        else if(obj == jMenuItem1){
-            System.exit(0);
-            System.out.println("退出");
-        } else if (obj == jMenuItem2) {
-            this.dispose();
-            new LoginJFrame(600, 450);
-            System.out.println("重新登录");
-        }
-        else if(obj == aboutItem){
-            System.out.println("制作团队");
         }
     }
     @Override

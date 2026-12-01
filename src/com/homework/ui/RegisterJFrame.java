@@ -10,15 +10,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 
-public class RegisterJFrame extends JFrame implements ActionListener{
+public class RegisterJFrame extends BaseJFrame implements ActionListener{
+    // 菜单栏相关字段已由 BaseJFrame 统一提供，这里不再重复声明
     JButton jButton1;
     JButton jButton2;
-    JMenuBar jMenuBar;
-    JMenu aboutmenu;
-    JMenu jMenu;
-    JMenuItem jMenuItem1;
-    JMenuItem jMenuItem2;
-    JMenuItem aboutItem;
 
     JTextField jTextField;
     JPasswordField jPasswordField1;
@@ -26,20 +21,11 @@ public class RegisterJFrame extends JFrame implements ActionListener{
     public RegisterJFrame() {
     }
     public RegisterJFrame(int width, int height){
-        init_JFrame(width, height);
+        initBaseFrame(width, height, "注册");   // 窗口属性 + 菜单栏 + 内容 + 居中显示，全交给基类
     }
-    private void init_JFrame(int width, int height){
-        this.setSize(width, height);
-        this.setTitle("注册");
-        this.setAlwaysOnTop(true);
-        this.setDefaultCloseOperation(3);
-        this.setLayout(null);
-        init_all();
-        initMenu();
-        this.setLocationRelativeTo(null);
-        this.setVisible(true);
-    }
-    private void init_all(){
+    /** 画注册页内容（原来的 init_all） */
+    @Override
+    protected void initContent(){
         jButton1 = new UiKit.PrimaryButton("注册");
         jButton2 = UiKit.linkButton("返回登录");
         jButton1.addActionListener(this);
@@ -75,27 +61,6 @@ public class RegisterJFrame extends JFrame implements ActionListener{
         content.add(UiKit.brandPanel("单词背诵", "WordMemory", "每日一背 · 积少成多"), BorderLayout.WEST);
         content.add(UiKit.formCenter(box), BorderLayout.CENTER);
         this.setContentPane(content);
-    }
-    private void initMenu(){
-        jMenuBar = new JMenuBar();
-        jMenu = new JMenu("菜单");
-        aboutmenu = new JMenu("关于我们");
-        jMenuItem1 = new JMenuItem("退出");
-        jMenuItem2 = new JMenuItem("重新登录");
-        aboutItem = new JMenuItem("制作团队");
-        jMenuItem1.addActionListener(this);
-        jMenuItem2.addActionListener(this);
-        aboutItem.addActionListener(this);
-
-
-
-        jMenu.add(jMenuItem1);
-        jMenu.add(jMenuItem2);
-        aboutmenu.add(aboutItem);
-        jMenuBar.add(jMenu);
-        jMenuBar.add(aboutmenu);
-        UiKit.styleMenuBar(jMenuBar);
-        this.setJMenuBar(jMenuBar);
     }
     private boolean isDistinct(String name){
         try{
@@ -142,8 +107,9 @@ public class RegisterJFrame extends JFrame implements ActionListener{
             e.printStackTrace();
         }
     }
+    /** 只处理注册页自己的按钮；退出/重新登录/关于我们已由 BaseJFrame 接管 */
     @Override
-    public void actionPerformed(ActionEvent e){
+    protected void onAction(ActionEvent e){
         Object obj = e.getSource();
         String username = jTextField.getText();
         String pass1 = jPasswordField1.getText();
@@ -192,18 +158,6 @@ public class RegisterJFrame extends JFrame implements ActionListener{
             this.dispose();
             new LoginJFrame(600, 450);
             System.out.println("返回");
-        }
-        else if(obj == jMenuItem1) {
-            System.exit(0);
-            System.out.println("退出");
-        }
-        else if(obj == jMenuItem2) {
-            this.dispose();
-            new LoginJFrame(600, 450);
-            System.out.println("重新登录");
-        }
-        else if(obj == aboutItem) {
-            System.out.println("制作团队");
         }
     }
 

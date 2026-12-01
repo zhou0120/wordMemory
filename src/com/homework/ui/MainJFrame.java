@@ -29,7 +29,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-public class MainJFrame extends JFrame implements ActionListener{
+public class MainJFrame extends BaseJFrame {
 
     /**
      * 词库统一存放目录。
@@ -39,18 +39,11 @@ public class MainJFrame extends JFrame implements ActionListener{
      */
     static final String LIBRARY_DIR = "data/repositories";
 
-    JMenuBar jMenuBar;
-    JMenu aboutmenu;
-    JMenu jMenu;
-    JMenu jMenu_background;
-    JMenuItem jMenuItem1;
-    JMenuItem jMenuItem2;
-
-
+    // 菜单栏的公共字段（jMenuBar / jMenu / aboutmenu / jMenuItem1 / jMenuItem2 / aboutItem）由 BaseJFrame 提供
+    JMenu jMenu_background;   // 主页独有的“壁纸”子菜单
     JMenuItem Item1;
     JMenuItem Item2;
     JMenuItem Item3;
-    JMenuItem aboutItem;
 
 
     JPanel mainPanel;
@@ -89,49 +82,33 @@ public class MainJFrame extends JFrame implements ActionListener{
 
     public MainJFrame(){}
     public MainJFrame(int width,int height, String username){
-        init_JFrame(width,height,username);
+        this.userName = (username == null) ? "" : username.trim();  // 先记用户名，initContent() 里要用
+        initBaseFrame(width, height, "单词背诵APP");                 // 窗口属性 + 菜单栏 + 内容 + 居中显示，交给基类
     }
-    private void init_JFrame(int width,int height, String username){
-        this.setSize(width, height);
-        this.setTitle("单词背诵APP");
-        this.setLayout(null);
-        this.setAlwaysOnTop(true);
-        this.setDefaultCloseOperation(3);
-        initMenu();
-        init_Mainpage(username);
 
-        this.setVisible(true);
+    /** 主页内容（原来的 init_Mainpage） */
+    @Override
+    protected void initContent(){
+        init_Mainpage(userName);
     }
-    private void initMenu(){
-        jMenuBar = new JMenuBar();
-        jMenu = new JMenu("菜单");
-        jMenu_background= new JMenu("壁纸");
-        aboutmenu = new JMenu("关于我们");
-        jMenuItem1 = new JMenuItem("退出");
-        jMenuItem2 = new JMenuItem("重新登录");
 
+    /**
+     * 主页独有的菜单项：在“菜单”里追加“壁纸 → blue / brown / pink”。
+     * 基类会把这一项插在“重新登录”之后。
+     */
+    @Override
+    protected void addExtraMenus(JMenu menu){
+        jMenu_background = new JMenu("壁纸");
         Item1 = new JMenuItem("blue");
         Item2 = new JMenuItem("brown");
         Item3 = new JMenuItem("pink");
-        jMenu_background.add(Item1);
-        jMenu_background.add(Item2);
-        jMenu_background.add(Item3);
-        aboutItem = new JMenuItem("制作团队");
-        jMenuItem1.addActionListener(this);
-        jMenuItem2.addActionListener(this);
-        aboutItem.addActionListener(this);
         Item1.addActionListener(this);
         Item2.addActionListener(this);
         Item3.addActionListener(this);
-
-
-        jMenu.add(jMenuItem1);
-        jMenu.add(jMenuItem2);
-        jMenu.add(jMenu_background);
-        aboutmenu.add(aboutItem);
-        jMenuBar.add(jMenu);
-        jMenuBar.add(aboutmenu);
-        this.setJMenuBar(jMenuBar);
+        jMenu_background.add(Item1);
+        jMenu_background.add(Item2);
+        jMenu_background.add(Item3);
+        menu.add(jMenu_background);
     }
     public void init_Mainpage(String name){       // 传入用户名
         /*
@@ -431,17 +408,11 @@ public class MainJFrame extends JFrame implements ActionListener{
         layoutCenter();                        // 中部按钮/文字同样按面板尺寸摆放
         layoutBottom();                        // 底部导入词库按钮
     }
+    /** 只处理主页自己的组件；退出/重新登录/关于我们已由 BaseJFrame 接管 */
     @Override
-    public void actionPerformed(ActionEvent e) {
+    protected void onAction(ActionEvent e) {
         Object obj = e.getSource();
-        if (obj == jMenuItem1) {
-            System.exit(0);
-        } else if (obj == jMenuItem2) {
-            this.dispose();
-            new LoginJFrame(600,450);
-        } else if (obj == aboutItem) {
-            JOptionPane.showMessageDialog(this, "制作团队：周博浩、苏立浩、刘明欢");
-        } else if (obj == centerButton) {
+        if (obj == centerButton) {
             startReciting();
         }else if(obj == Item1){
             setWallpaper("blue");

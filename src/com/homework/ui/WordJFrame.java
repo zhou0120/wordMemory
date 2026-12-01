@@ -11,17 +11,12 @@ import java.util.List;
 import com.homework.Service.SpellService;
 import com.homework.Service.ReviewService;
 import com.homework.domain.Word;
-public class WordJFrame extends JFrame implements ActionListener,KeyListener {
+public class WordJFrame extends BaseJFrame implements KeyListener {
     ReviewService reviewService = new ReviewService();   // 错题读写统一交给 ReviewService，格式只用维护一份
     ArrayList<Word> list = new ArrayList<Word>();
     static int count = 0;
     static int ErrCount = 0;
-    JMenuBar jMenuBar;
-    JMenu aboutmenu;
-    JMenu jMenu;
-    JMenuItem jMenuItem1;
-    JMenuItem jMenuItem2;
-    JMenuItem aboutItem;
+    // 菜单栏的公共字段（jMenuBar / jMenu / jMenuItem1 / jMenuItem2 / aboutItem）由 BaseJFrame 提供
 
     JPanel root;
     JPanel topPanel;
@@ -34,20 +29,20 @@ public class WordJFrame extends JFrame implements ActionListener,KeyListener {
     JButton back;
     String userName = "";                                     // 从主页面带过来的用户名，点“返回”时要带回主页面
     SpellService sp;                                          // 词库路径由构造函数决定
-    public WordJFrame(){
-        this("data/word1.txt");
-    }
-    public WordJFrame(String wordFilePath){
-        sp = new SpellService(wordFilePath);
-        initMenu();
-        this.addKeyListener(this);   // 添加KeyListener
+    private static final String DEFAULT_WORD_FILE = MainJFrame.LIBRARY_DIR + "/word1.txt";
 
+    public WordJFrame(){
+        this(800, 600, "", DEFAULT_WORD_FILE);
+    }
+    /** 指定词库文件的简写构造：统一 800×600 开窗（原来这个构造只建了菜单、窗口根本不显示） */
+    public WordJFrame(String wordFilePath){
+        this(800, 600, "", wordFilePath);
     }
     public WordJFrame(int width,int height){
-        this(width, height, "", "data/word1.txt");
+        this(width, height, "", DEFAULT_WORD_FILE);
     }
     public WordJFrame(int width,int height,String userName){
-        this(width, height, userName, "data/word1.txt");
+        this(width, height, userName, DEFAULT_WORD_FILE);
     }
     /** 完整构造：可指定词库文件路径。导入用户自定义词库后通过此构造直接开背。 */
     public WordJFrame(int width,int height,String userName, String wordFilePath){
@@ -69,49 +64,38 @@ public class WordJFrame extends JFrame implements ActionListener,KeyListener {
         count = 0;
         ErrCount = 0;
         list.clear();
-        this.setTitle("单词拼写");
-        this.setSize(width,height);
-        this.setLocationRelativeTo(null);
-        this.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        this.setLayout(null);
-        initMenu();
+        initBaseFrame(width, height, "单词拼写");   // 窗口属性 + 菜单栏 + 内容 + 居中显示，交给基类
+    }
+
+
+    @Override
+    protected void initContent(){
+        if (sp.getTotalCount() <= 0) {
+            JOptionPane.showMessageDialog(this,
+                    "这个词库里没有单词，先回主页导入或选择一个词库吧。",
+                    "词库为空", JOptionPane.WARNING_MESSAGE);
+            dispose();
+            new MainJFrame(1000, 700, userName);
+            return;
+        }
         initPanel();
-        this.setVisible(true);
     }
-    private void initMenu(){
-        jMenuBar = new JMenuBar();
-        jMenu = new JMenu("菜单");
-        aboutmenu = new JMenu("关于我们");
-        jMenuItem1 = new JMenuItem("退出");
-        jMenuItem2 = new JMenuItem("重新登录");
-        aboutItem = new JMenuItem("制作团队");
-        jMenuItem1.addActionListener(this);
-        jMenuItem2.addActionListener(this);
-        aboutItem.addActionListener(this);
 
-
-
-        jMenu.add(jMenuItem1);
-        jMenu.add(jMenuItem2);
-        aboutmenu.add(aboutItem);
-        jMenuBar.add(jMenu);
-        jMenuBar.add(aboutmenu);
-        this.setJMenuBar(jMenuBar);
-        UiKit.styleMenuBar(jMenuBar);   // 和登录/主页统一菜单字体、底色、分割线
-    }
     private void initPanel(){
         Word word = sp.findWord(count);
         String chinese = word.getWord();      // 数据文件格式：中文,音标,英文，所以第一段是中文释义
         String phonetic = word.getPhonetic();
 
         /* ---------- 卡片：圆角白底 + 细边，内部用 BorderLayout 分上中下三块 ---------- */
-        root = new RoundedCardPanel(20);
+        root = new CardPanel(20, new Color(255, 255, 255, 250), UiKit.LINE);   // 圆角白卡片改用基类提供的
         root.setPreferredSize(new Dimension(600, 500));
         root.setLayout(new BorderLayout());
         root.setBorder(BorderFactory.createEmptyBorder(24, 40, 28, 40));
 
         /* ---------- 顶部：返回按钮（左） + 标题（中） ---------- */
-        back = new GhostButton("← 返回");
+        back = new GhostButton("← 返回");      // 次要按钮样式由基类提供
+        back.setPreferredSize(new Dimension(92, 32));
+        back.setMaximumSize(new Dimension(92, 32));
         back.addActionListener(this);
 
         JLabel titleLabel = new JLabel("单词拼写", SwingConstants.CENTER);
@@ -252,18 +236,11 @@ public class WordJFrame extends JFrame implements ActionListener,KeyListener {
         this.setContentPane(bgPanel);   // 用背景面板作为窗体内容区
 
     }
+    /** 只处理拼写页自己的组件；退出/重新登录/关于我们已由 BaseJFrame 接管 */
     @Override
-    public void actionPerformed(ActionEvent e) {
+    protected void onAction(ActionEvent e) {
         Object obj = e.getSource();
-        if (obj == jMenuItem1) {
-            System.exit(0);
-        } else if (obj == jMenuItem2) {
-            this.dispose();
-            new LoginJFrame(600,450);
-        } else if (obj == aboutItem) {
-            JOptionPane.showMessageDialog(this, "制作团队：周博浩、苏立浩、刘明欢");
-        }
-        else if (obj == back) {                       // 返回按钮：关掉拼写页，带原用户名回到主页面
+        if (obj == back) {                            // 返回按钮：关掉拼写页，带原用户名回到主页面
             this.dispose();
             new MainJFrame(1000, 700, userName);
         }
@@ -310,63 +287,6 @@ public class WordJFrame extends JFrame implements ActionListener,KeyListener {
         }
     }
 
-    /**
-     * 圆角白卡片：自己画白底 + 圆角描边，比默认方角面板更像“浮在背景上的卡片”。
-     */
-    private static class RoundedCardPanel extends JPanel {
-        private final int arc;   // 圆角弧度
-
-        RoundedCardPanel(int arc) {
-            this.arc = arc;
-            setOpaque(false);    // 背景由 paintComponent 画，必须关掉 opaque
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setColor(new Color(255, 255, 255, 250));               // 近白、略带一点透
-            g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
-            g2.setColor(UiKit.LINE);                                  // 浅色描边
-            g2.setStroke(new BasicStroke(1f));
-            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
-            g2.dispose();
-            super.paintComponent(g);
-        }
-    }
-
-    /**
-     * 次要按钮（返回）：浅底 + 细蓝边 + 蓝字，悬停时底色加深一点，
-     * 和主按钮 PrimaryButton 形成主次对比，不抢“下一个”的视线。
-     */
-    private static class GhostButton extends JButton {
-        GhostButton(String text) {
-            super(text);
-            setFont(new Font("PingFang SC", Font.PLAIN, 14));
-            setForeground(UiKit.PRIMARY);
-            setContentAreaFilled(false);
-            setBorderPainted(false);
-            setFocusPainted(false);
-            setOpaque(false);
-            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
-            setPreferredSize(new Dimension(92, 32));
-            setMaximumSize(new Dimension(92, 32));
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setColor(getModel().isRollover() ? new Color(0xEAF2FE) : new Color(0xF7FAFE));  // 悬停加深
-            g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-            g2.setColor(getModel().isRollover() ? UiKit.PRIMARY : new Color(0xC9DEF7));
-            g2.setStroke(new BasicStroke(1f));
-            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-            g2.dispose();
-            super.paintComponent(g);
-        }
-    }
     @Override
     public void keyTyped(KeyEvent e) {
 

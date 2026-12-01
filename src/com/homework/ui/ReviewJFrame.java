@@ -23,20 +23,15 @@ import com.homework.domain.Word;
  *
  * 业务逻辑仍然只有三条：读错题、清空错题、带着错题列表进拼写页复习。
  */
-public class ReviewJFrame extends JFrame implements ActionListener {
+public class ReviewJFrame extends BaseJFrame {
 
     /* ================= 数据 / 服务 ================= */
     ReviewService reviewService = new ReviewService();   // 在字段处初始化：initPanel 里要用，晚赋值就会 NPE
     List<Word> words;                                    // 当前错题列表，进拼写页复习时直接传过去
     String username;
 
-    /* ================= 菜单（保留原来那套） ================= */
-    JMenuBar jMenuBar;
-    JMenu jMenu;
-    JMenu aboutmenu;
-    JMenuItem jMenuItem1;
-    JMenuItem jMenuItem2;
-    JMenuItem aboutItem;
+    /* ================= 菜单 ================= */
+    // 菜单栏的公共字段（jMenuBar / jMenu / aboutmenu / jMenuItem1 / jMenuItem2 / aboutItem）由 BaseJFrame 提供
 
     /* ================= 界面组件 ================= */
     JButton jButton;        // 开始背诵（主按钮）
@@ -75,25 +70,35 @@ public class ReviewJFrame extends JFrame implements ActionListener {
 
     private void init_JFrame(int width, int height, String username) {
         this.username = username;
+        super.initBaseFrame(width, height, "错题复习 · 单词背诵APP");   // 窗口属性 + 菜单栏 + 内容 + 居中显示，交给基类
+    }
 
-        setTitle("错题复习 · 单词背诵APP");
-        setSize(width, height);
-        setMinimumSize(new Dimension(720, 520));
-        setLocationRelativeTo(null);                     // 居中弹出，不再写死坐标
-        // 关掉这一页只关这扇窗，主页面还在（原来用 EXIT_ON_CLOSE 会把整个程序杀掉）
-        setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+    /* ================= 窗口策略：只覆写“和别的页不一样”的这两点 ================= */
 
-        initMenu();
-        initPanel(username);
-        setVisible(true);
+    /** 错题复习页是从主页弹出的子页面：关掉只关这扇窗，主页面还在 */
+    @Override
+    protected int defaultCloseOperation() {
+        return DISPOSE_ON_CLOSE;
+    }
+
+    /** 表格至少要有 720×520 才不挤 */
+    @Override
+    protected Dimension minimumWindowSize() {
+        return new Dimension(720, 520);
     }
 
     /* ================= 页面 ================= */
 
+    /** 错题复习页内容（原来的 initPanel） */
+    @Override
+    protected void initContent() {
+        initPanel(username);
+    }
+
     private void initPanel(String username) {
 
         /* ---------- 白卡片：圆角 + 细边，内部上中下三块 ---------- */
-        rootPanel = new CardPanel(20, new Color(255, 255, 255, 250), UiKit.LINE);
+        rootPanel = new CardPanel(20, new Color(255, 255, 255, 250), UiKit.LINE);   // 圆角白卡片由基类提供
         rootPanel.setPreferredSize(new Dimension(700, 450));
         rootPanel.setLayout(new BorderLayout());
         rootPanel.setBorder(BorderFactory.createEmptyBorder(22, 32, 24, 32));
@@ -225,24 +230,8 @@ public class ReviewJFrame extends JFrame implements ActionListener {
         bottomPanel.add(jButton);
         rootPanel.add(bottomPanel, BorderLayout.SOUTH);
 
-        /* ---------- 背景图：Images/bg_word_dark.png，与拼写页同一张 ---------- */
-        JPanel outer = new JPanel(new GridBagLayout());   // 只负责把卡片放到窗口正中
-        outer.setOpaque(false);                          // 必须透明，才露得出背景
-        outer.add(rootPanel);
-
-        final Image bgImage = new ImageIcon("Images/bg_word_dark.png").getImage();
-        JPanel bgPanel = new JPanel(new BorderLayout()) {
-            @Override
-            protected void paintComponent(Graphics g) {
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-                g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-                g2.drawImage(bgImage, 0, 0, getWidth(), getHeight(), this);   // 铺满内容区
-                g2.dispose();
-            }
-        };
-        bgPanel.add(outer, BorderLayout.CENTER);
-        setContentPane(bgPanel);
+        /* ---------- 背景图：Images/bg_word_dark.png，卡片居中 —— 这段装在基类里了 ---------- */
+        setContentPane(backgroundWithCard("Images/bg_word_dark.png", new Color(0x1B2733), rootPanel));
 
         refreshTable();   // 读数据 → 填表 → 更新胶囊 → 决定显示表格还是空状态
     }
@@ -324,41 +313,13 @@ public class ReviewJFrame extends JFrame implements ActionListener {
         ClearButton.setEnabled(!empty);
     }
 
-    /* ================= 菜单 ================= */
-
-    private void initMenu() {
-        jMenuBar = new JMenuBar();
-        jMenu = new JMenu("菜单");
-        aboutmenu = new JMenu("关于我们");
-        jMenuItem1 = new JMenuItem("退出");
-        jMenuItem2 = new JMenuItem("重新登录");
-        aboutItem = new JMenuItem("制作团队");
-        jMenuItem1.addActionListener(this);
-        jMenuItem2.addActionListener(this);
-        aboutItem.addActionListener(this);
-
-        jMenu.add(jMenuItem1);
-        jMenu.add(jMenuItem2);
-        aboutmenu.add(aboutItem);
-        jMenuBar.add(jMenu);
-        jMenuBar.add(aboutmenu);
-        this.setJMenuBar(jMenuBar);
-        UiKit.styleMenuBar(jMenuBar);   // 与登录/主页/拼写页统一的菜单字体与分割线
-    }
-
     /* ================= 事件 ================= */
 
+    /** 只处理错题页自己的按钮；退出/重新登录/关于我们已由 BaseJFrame 接管 */
     @Override
-    public void actionPerformed(ActionEvent e) {
+    protected void onAction(ActionEvent e) {
         Object obj = e.getSource();
-        if (obj == jMenuItem1) {
-            System.exit(0);
-        } else if (obj == jMenuItem2) {
-            this.dispose();
-            new LoginJFrame(600, 450);
-        } else if (obj == aboutItem) {
-            JOptionPane.showMessageDialog(this, "制作团队：周博浩、苏立浩、刘明欢");
-        } else if (obj == backButton) {                  // 返回主页面，带上原用户名
+        if (obj == backButton) {                  // 返回主页面，带上原用户名
             this.dispose();
             new MainJFrame(1000, 700, username);
         } else if (obj == jButton) {
@@ -383,102 +344,4 @@ public class ReviewJFrame extends JFrame implements ActionListener {
         }
     }
 
-    /* ================= 自绘小组件 ================= */
-
-    /** 圆角底 + 1px 描边的面板：既当外层白卡片，也当表格的圆角容器。 */
-    private static class CardPanel extends JPanel {
-        private final int arc;
-        private final Color fill;
-        private final Color line;
-
-        CardPanel(int arc, Color fill, Color line) {
-            this.arc = arc;
-            this.fill = fill;
-            this.line = line;
-            setOpaque(false);              // 背景自己画，必须关掉 opaque，否则会盖一层灰底
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g2.setColor(fill);
-            g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
-            if (line != null) {
-                g2.setColor(line);
-                g2.setStroke(new BasicStroke(1f));
-                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
-            }
-            g2.dispose();
-            super.paintComponent(g);
-        }
-    }
-
-    /**
-     * 次要按钮：白底 + 细描边 + 彩色字，悬停只加深底色和描边。
-     * danger=true 时换成红色系，用于「清空列表」这种破坏性操作。
-     */
-    private static class GhostButton extends JButton {
-        private static final Color DANGER_TEXT = new Color(0xC0392B);
-
-        private final Color baseText;
-        private final Color baseLine;
-        private final Color hoverFill;
-        private final Color hoverLine;
-
-        GhostButton(String text) {
-            this(text, false);
-        }
-
-        GhostButton(String text, boolean danger) {
-            super(text);
-            this.baseText = danger ? DANGER_TEXT : UiKit.PRIMARY;
-            this.baseLine = danger ? new Color(0xF0C8C2) : new Color(0xC9DEF7);
-            this.hoverFill = danger ? new Color(0xFDF2F0) : new Color(0xEAF2FE);
-            this.hoverLine = baseText;
-
-            setFont(new Font(FONT_FAMILY, Font.PLAIN, 14));
-            setForeground(baseText);
-            setOpaque(false);
-            setContentAreaFilled(false);
-            setBorderPainted(false);
-            setFocusPainted(false);
-            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            setBorder(BorderFactory.createEmptyBorder(0, 16, 0, 16));
-            setPreferredSize(new Dimension(104, 42));
-            setMaximumSize(new Dimension(104, 42));
-
-            // 置灰时文字颜色靠这个监听切：不能在 paintComponent 里 setForeground，
-            // 那会触发属性变更 → 重绘 → 又变色，形成无限重绘
-            addPropertyChangeListener("enabled", evt ->
-                    setForeground(isEnabled() ? baseText : new Color(0xA8B4C0)));
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            Graphics2D g2 = (Graphics2D) g.create();
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-
-            Color fill;
-            Color line;
-            if (!isEnabled()) {                                     // 置灰：浅底浅边（文字颜色由 enabled 监听切换）
-                fill = new Color(0xF6F8FB);
-                line = UiKit.LINE;
-            } else if (getModel().isRollover()) {
-                fill = hoverFill;
-                line = hoverLine;
-            } else {
-                fill = Color.WHITE;
-                line = baseLine;
-            }
-
-            g2.setColor(fill);
-            g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-            g2.setColor(line);
-            g2.setStroke(new BasicStroke(1f));
-            g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
-            g2.dispose();
-            super.paintComponent(g);
-        }
-    }
 }
