@@ -1,6 +1,1 @@
-猫,/kæt/,cat
-狗,/dɒɡ/,dog
-鸟,/bɜːd/,bird
-猫,/kæt/,cat
-狗,/dɒɡ/,dog
-鸟,/bɜːd/,bird
+苹果,/ˈæpl/,apple
