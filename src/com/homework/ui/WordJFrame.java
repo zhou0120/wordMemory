@@ -11,7 +11,7 @@ import java.util.List;
 import com.homework.Service.SpellService;
 import com.homework.Service.ReviewService;
 import com.homework.domain.Word;
-public class WordJFrame extends BaseJFrame implements KeyListener {
+public class WordJFrame extends BaseJFrame implements ActionListener {
     ReviewService reviewService = new ReviewService();   // 错题读写统一交给 ReviewService，格式只用维护一份
     ArrayList<Word> list = new ArrayList<Word>();
     static int count = 0;
@@ -49,7 +49,7 @@ public class WordJFrame extends BaseJFrame implements KeyListener {
         this.userName = (userName == null) ? "" : userName;
         sp = new SpellService(wordFilePath);
         initJFrame(width,height);
-        this.addKeyListener(this);   // 添加KeyListener
+        //this.addKeyListener(this);   // 添加KeyListener
 
     }
     /** 用合并好的单词列表开背（主页勾选多个词库时用）。 */
@@ -57,7 +57,7 @@ public class WordJFrame extends BaseJFrame implements KeyListener {
         this.userName = (userName == null) ? "" : userName;
         sp = new SpellService(words);
         initJFrame(width,height);
-        this.addKeyListener(this);   // 添加KeyListener
+        //this.addKeyListener(this);   // 添加KeyListener
     }
     private void initJFrame(int width,int height){
         // count/ErrCount 是 static，切换词库重新进入时如果不归零，会用旧下标越界
@@ -180,7 +180,8 @@ public class WordJFrame extends BaseJFrame implements KeyListener {
         textField.setMaximumSize(new Dimension(420, 46));
         textField.setBorder(BorderFactory.createEmptyBorder(0, 16, 0, 16));
         textField.setAlignmentX(Component.CENTER_ALIGNMENT);
-        textField.addKeyListener(this);
+        // 回车等同于点“下一个”
+        textField.addActionListener(e -> jbutton.doClick());
         // === 新增代码：让输入框在页面刷新后自动获取焦点 ===
         SwingUtilities.invokeLater(() -> textField.requestFocusInWindow());
 
@@ -246,6 +247,10 @@ public class WordJFrame extends BaseJFrame implements KeyListener {
         }
         else if(obj == jbutton){
             String ans = textField.getText();
+            // === 新增：防空拦截 ===
+            if (ans == null || ans.trim().isEmpty()) {
+                return; // 没输入内容，直接忽略，什么都不做
+            }
             if(!ans.equals(sp.findWord(count).getTranslate())){
                 // 错题交给 ReviewService 落盘：统一逗号格式（中文,音标,英文），写完立即关流
                 reviewService.saveWrongWord(sp.findWord(count));
@@ -277,6 +282,8 @@ public class WordJFrame extends BaseJFrame implements KeyListener {
                 initPanel();
                 revalidate();
                 repaint();
+                // 👇 新增代码：把“抢焦点”的操作放到队列最后，避开回车余波
+                SwingUtilities.invokeLater(() -> textField.requestFocusInWindow());
                 return;
             }
 
@@ -284,25 +291,12 @@ public class WordJFrame extends BaseJFrame implements KeyListener {
             initPanel();   // 按新的 count 重新渲染中文/音标/输入框/按钮（内部会 setContentPane 替换旧内容）
             revalidate();
             repaint();
+            // 👇 新增代码：等界面刷新完，乖乖把光标放回输入框
+            SwingUtilities.invokeLater(() -> textField.requestFocusInWindow());
         }
     }
 
-    @Override
-    public void keyTyped(KeyEvent e) {
 
-    }
-    @Override
-    public void keyPressed(KeyEvent e) {
-
-    }
-    @Override
-    public void keyReleased(KeyEvent e) {
-        int obj = e.getKeyCode();
-        // 如果是按下的键是回车键
-        if (obj == KeyEvent.VK_ENTER) {
-            jbutton.doClick();
-        }
-    }
     /**
      * 新增：自定义圆角进度条组件
      */

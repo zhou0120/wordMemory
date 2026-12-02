@@ -425,36 +425,50 @@ public class MainJFrame extends BaseJFrame {
         }
     }
 
-    /** 画主界面背景：三段浅色底（保持原配色），再按低透明度铺满壁纸（如果有）。 */
+    /** 画主界面背景：如果有壁纸，直接铺满壁纸；如果没有，退回原来的三段纯色。 */
     private void paintMainBackground(Graphics g, int w, int h){
         Graphics2D g2 = (Graphics2D) g;
-        int unit = h / 7;
-        g2.setColor(new Color(0xFFFFFF));           // 上：纯白
-        g2.fillRect(0, 0, w, unit);
-        g2.setColor(new Color(0xF5FAFE));           // 中：极淡蓝白
-        g2.fillRect(0, unit, w, unit);
-        g2.setColor(new Color(0xE6F1FB));           // 下：淡蓝
-        g2.fillRect(0, unit * 2, w, h - unit * 2);
 
-        // 叠加与全局一致的壁纸（如果有）
-        drawWallpaper(g2, w, h);
+        if (wallpaperImage != null) {
+            // 1. 有壁纸：直接铺满整张图（不再有原来的三段色底）
+            drawWallpaper(g2, w, h);
+
+            // 2. 关键：给整张图叠一层极其微弱的白色半透明遮罩（可选，防止深色图片导致上面的黑字看不清）
+            // 如果图片本身很浅，可以删掉下面这两行
+            g2.setColor(new Color(255, 255, 255, 60));
+            g2.fillRect(0, 0, w, h);
+
+        } else {
+            // 3. 没选壁纸：保持你原来的三段式纯色
+            int unit = h / 7;
+            g2.setColor(new Color(0xFFFFFF));           // 上：纯白
+            g2.fillRect(0, 0, w, unit);
+            g2.setColor(new Color(0xF5FAFE));           // 中：极淡蓝白
+            g2.fillRect(0, unit, w, unit);
+            g2.setColor(new Color(0xE6F1FB));           // 下：淡蓝
+            g2.fillRect(0, unit * 2, w, h - unit * 2);
+        }
     }
 
-    /** 在给定区域绘制当前壁纸（小图平铺、大图等比铺满）。static，主页面和拼写页共用同一张壁纸。 */
+    /** 在给定区域绘制当前壁纸。去掉了原来 0.18 的透明度，完全显示图片。 */
     static void drawWallpaper(Graphics2D g2, int w, int h){
         if (wallpaperImage == null) return;
         int iw = wallpaperImage.getWidth(null);
         int ih = wallpaperImage.getHeight(null);
         if (iw <= 0 || ih <= 0) return;
+
         Graphics2D g2c = (Graphics2D) g2.create();
-        g2c.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, WALLPAPER_ALPHA));
+        // 删除了 AlphaComposite 设置透明度的代码，现在是不透明的
+
         if (iw < w && ih < h) {
+            // 如果图片比窗口小，就平铺
             for (int x = 0; x < w; x += iw) {
                 for (int y = 0; y < h; y += ih) {
                     g2c.drawImage(wallpaperImage, x, y, null);
                 }
             }
         } else {
+            // 如果图片比窗口大，等比缩放并居中铺满
             double scale = Math.max(w / (double) iw, h / (double) ih);
             int dw = (int) Math.ceil(iw * scale);
             int dh = (int) Math.ceil(ih * scale);

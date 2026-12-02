@@ -69,13 +69,16 @@ public class RegisterJFrame extends BaseJFrame implements ActionListener{
                 String[] parts = str.split("&");
                 String userstr = parts[0];
                 String username = userstr.split("=")[1];
-                return username.equals(name);
+                // 只要发现有一个人名字跟你要注册的名字一样，立刻返回 true（说明有重复）
+                if (username.equals(name)) {
+                    return true;
+                }
             }
-
         }
         catch(IOException e){
             e.printStackTrace();
         }
+        // 全部遍历完都没有触碰到上面的 return true，说明没重复，返回 false
         return false;
     }
     private List<String> readUsersbyline() throws IOException {

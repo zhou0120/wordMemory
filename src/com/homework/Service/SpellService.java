@@ -25,10 +25,23 @@ public class SpellService {
             br = new BufferedReader(new FileReader(filePath));
             String line;
             while((line = br.readLine()) != null){
-                String word = line.split(",")[0];
-                String phonetic = line.split(",")[1];
-                String translate = line.split(",")[2];
-                wordList.add(new Word(word, phonetic, translate));
+                // 1. 先过滤掉空行
+                if (line.trim().isEmpty()) {
+                    continue;
+                }
+
+                String[] parts = line.split(",");
+                // 2. 判断切分出来的数组长度是否足够
+                if (parts.length >= 3) {
+                    // 去掉前后空格，防止出现 " apple " 这种带空格的单词
+                    String word = parts[0].trim();
+                    String phonetic = parts[1].trim();
+                    String translate = parts[2].trim();
+                    wordList.add(new Word(word, phonetic, translate));
+                } else {
+                    // 长度不够，控制台报个警告，跳过这一行
+                    System.err.println("格式错误，跳过行: " + line);
+                }
             }
         }
         catch (IOException e) {
@@ -41,6 +54,7 @@ public class SpellService {
     public Word findWord(int index){
         return wordList.get(index);
     }
+
     public int getTotalCount(){
         return wordList.size();
     }
