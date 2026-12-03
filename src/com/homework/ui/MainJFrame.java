@@ -99,15 +99,19 @@ public class MainJFrame extends BaseJFrame {
     @Override
     protected void addExtraMenus(JMenu menu){
         jMenu_background = new JMenu("壁纸");
-        Item1 = new JMenuItem("blue");
-        Item2 = new JMenuItem("brown");
-        Item3 = new JMenuItem("pink");
+        Item1 = new JMenuItem("星空(xingkong)");
+        Item2 = new JMenuItem("森林(senlin)");
+        Item3 = new JMenuItem("猫咪(maomi)");
+        JMenuItem itemCustom = new JMenuItem("导入本地壁纸…");
         Item1.addActionListener(this);
         Item2.addActionListener(this);
         Item3.addActionListener(this);
+        itemCustom.addActionListener(this);
         jMenu_background.add(Item1);
         jMenu_background.add(Item2);
         jMenu_background.add(Item3);
+        jMenu_background.addSeparator(); // 加一条分割线，区分自带壁纸和自定义壁纸
+        jMenu_background.add(itemCustom);
         menu.add(jMenu_background);
     }
     public void init_Mainpage(String name){       // 传入用户名
@@ -414,41 +418,67 @@ public class MainJFrame extends BaseJFrame {
         Object obj = e.getSource();
         if (obj == centerButton) {
             startReciting();
-        }else if(obj == Item1){
-            setWallpaper("blue");
-        }
-        else if(obj == Item2){
-            setWallpaper("brown");
-        }
-        else if(obj == Item3){
-            setWallpaper("pink");
+        } else if (obj == Item1) {
+            setWallpaper("xingkong");
+        } else if (obj == Item2) {
+            setWallpaper("senlin");
+        } else if (obj == Item3) {
+            setWallpaper("maomi");
+        } else if (obj instanceof JMenuItem && ((JMenuItem) obj).getText().equals("导入本地壁纸…")) {
+            chooseLocalWallpaper();
         }
     }
 
     /** 画主界面背景：如果有壁纸，直接铺满壁纸；如果没有，退回原来的三段纯色。 */
+    /** 画主界面背景：保留顶部和中部的纯色，只在底部（开始背诵下方）绘制壁纸。 */
     private void paintMainBackground(Graphics g, int w, int h){
         Graphics2D g2 = (Graphics2D) g;
+        int unit = h / 7;
 
+        // 1. 先画三段式纯色底色（保持层次感）
+        g2.setColor(new Color(0xFFFFFF));           // 上：纯白
+        g2.fillRect(0, 0, w, unit);
+        g2.setColor(new Color(0xF5FAFE));           // 中：极淡蓝白
+        g2.fillRect(0, unit, w, unit);
+        g2.setColor(new Color(0xE6F1FB));           // 下：淡蓝
+        g2.fillRect(0, unit * 2, w, h - unit * 2);
+
+        // 2. 如果选择了壁纸，只在“开始背诵”下方（即下半部分）绘制壁纸
         if (wallpaperImage != null) {
-            // 1. 有壁纸：直接铺满整张图（不再有原来的三段色底）
-            drawWallpaper(g2, w, h);
-
-            // 2. 关键：给整张图叠一层极其微弱的白色半透明遮罩（可选，防止深色图片导致上面的黑字看不清）
-            // 如果图片本身很浅，可以删掉下面这两行
-            g2.setColor(new Color(255, 255, 255, 60));
-            g2.fillRect(0, 0, w, h);
-
-        } else {
-            // 3. 没选壁纸：保持你原来的三段式纯色
-            int unit = h / 7;
-            g2.setColor(new Color(0xFFFFFF));           // 上：纯白
-            g2.fillRect(0, 0, w, unit);
-            g2.setColor(new Color(0xF5FAFE));           // 中：极淡蓝白
-            g2.fillRect(0, unit, w, unit);
-            g2.setColor(new Color(0xE6F1FB));           // 下：淡蓝
-            g2.fillRect(0, unit * 2, w, h - unit * 2);
+            // 坐标 x=0, y=unit*2 (从2/7处开始), 宽度w, 高度(h - unit*2)
+            drawWallpaperInArea(g2, 0, unit * 2, w, h - unit * 2);
         }
     }
+        /** 弹出文件选择框，让用户选择本地图片作为壁纸 */
+        private void chooseLocalWallpaper() {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setDialogTitle("选择你的壁纸图片");
+
+            // 限制只能选图片文件
+            chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
+                    "图片文件 (*.jpg, *.jpeg, *.png)", "jpg", "jpeg", "png"));
+
+            int result = chooser.showOpenDialog(this);
+            if (result == JFileChooser.APPROVE_OPTION) {
+                File selectedFile = chooser.getSelectedFile();
+                try {
+                    // 读取用户选的图片
+                    Image img = ImageIO.read(selectedFile);
+                    if (img != null) {
+                        wallpaperImage = img; // 替换全局壁纸变量
+                        if (mainPanel != null) {
+                            mainPanel.repaint(); // 触发重绘，展示新壁纸
+                        }
+                    } else {
+                        JOptionPane.showMessageDialog(this, "无法解析该图片，请换一张试试。",
+                                "图片无效", JOptionPane.WARNING_MESSAGE);
+                    }
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(this, "读取图片失败：" + ex.getMessage(),
+                            "错误", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }
 
     /** 在给定区域绘制当前壁纸。去掉了原来 0.18 的透明度，完全显示图片。 */
     static void drawWallpaper(Graphics2D g2, int w, int h){
@@ -476,11 +506,39 @@ public class MainJFrame extends BaseJFrame {
         }
         g2c.dispose();
     }
+    /** 在指定的矩形区域内绘制壁纸（带裁剪限制，防止画到上半部分去）。 */
+    static void drawWallpaperInArea(Graphics2D g2, int x, int y, int w, int h){
+        if (wallpaperImage == null) return;
+        int iw = wallpaperImage.getWidth(null);
+        int ih = wallpaperImage.getHeight(null);
+        if (iw <= 0 || ih <= 0) return;
+
+        Graphics2D g2c = (Graphics2D) g2.create();
+
+        // 关键：设置裁剪区域，只在指定的范围内画图
+        g2c.setClip(x, y, w, h);
+
+        if (iw < w && ih < h) {
+            // 如果图片比窗口小，就平铺
+            for (int cx = x; cx < x + w; cx += iw) {
+                for (int cy = y; cy < y + h; cy += ih) {
+                    g2c.drawImage(wallpaperImage, cx, cy, null);
+                }
+            }
+        } else {
+            // 如果图片比窗口大，等比缩放并居中铺满这个特定区域
+            double scale = Math.max(w / (double) iw, h / (double) ih);
+            int dw = (int) Math.ceil(iw * scale);
+            int dh = (int) Math.ceil(ih * scale);
+            g2c.drawImage(wallpaperImage, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh, null);
+        }
+        g2c.dispose();
+    }
 
     /** 切换壁纸：blue = 现在的浅色主题（有 blue 图片则用图片）；brown = 棕色图片。 */
     private void setWallpaper(String name){
         Image img = loadWallpaper(name);
-        if (!"blue".equals(name) && img == null) {
+        if (img == null) {
             JOptionPane.showMessageDialog(this,
                     "还没有找到 " + name + " 壁纸图片。\n请把图片放到：data/wallpapers/" + name + ".png（或 .jpg）",
                     "缺少壁纸图片", JOptionPane.INFORMATION_MESSAGE);
