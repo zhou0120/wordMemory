@@ -76,6 +76,16 @@ abstract class BaseJFrame extends JFrame implements ActionListener {
         setSize(width, height);
         setDefaultCloseOperation(defaultCloseOperation());
 
+        // 窗口真正关掉之后的通知（子类可覆写 onWindowClosed 做收尾，例如回主页）
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosed(java.awt.event.WindowEvent e) {
+                if (!switchingPage) {          // 主动跳转时不重复触发，避免又开出一个多余窗口
+                    onWindowClosed();
+                }
+            }
+        });
+
         // 最小尺寸：默认不限，子类可覆写 minimumWindowSize() 防止被拖到 0×0
         Dimension min = minimumWindowSize();
         if (min != null) {
@@ -84,6 +94,13 @@ abstract class BaseJFrame extends JFrame implements ActionListener {
 
         initMenuBar();     // 公共菜单栏（退出 / 重新登录 / 关于我们）
         initContent();     // 子类实现：画自己这一页
+
+        // 子类可能在 initContent() 里就决定跳走（例如词库为空，直接回主页并 dispose 自己）。
+        // 那种情况绝不能再往下走，否则 setVisible(true) 会把刚关掉的窗口又显示出来，
+        // 结果就是“一个空窗口 + 一个主页”同时开着。
+        if (switchingPage) {
+            return;
+        }
 
         setLocationRelativeTo(null);   // 屏幕正中弹出
         setVisible(true);
@@ -104,9 +121,42 @@ abstract class BaseJFrame extends JFrame implements ActionListener {
     /* ================= 可覆写的窗口策略 ================= */
 
     /**
+     * 是否已经“主动跳转到别的页面”。
+     * 主动跳转（返回、开始背诵等）本来就会 dispose 当前窗口，
+     * 这时不应该再触发 onWindowClosed 里的默认收尾，否则会多开一个窗口。
+     */
+    protected boolean switchingPage = false;
+
+    /**
+     * 跳到另一个页面：先标记“我在跳转”，再关掉当前窗口，最后打开新窗口。
+     *
+     * 子类凡是“关掉自己 + 打开下一页”的地方都应该用它，而不是直接 dispose()：
+     * 直接 dispose 会触发 windowClosed，收尾逻辑可能又开一次窗口（重复窗口的老 bug）。
+     *
+     * @param openNext 打开新窗口的动作；不需要打开新窗口时传 null
+     */
+    protected final void switchTo(Runnable openNext) {
+        switchingPage = true;
+        dispose();
+        if (openNext != null) {
+            openNext.run();
+        }
+    }
+
+    /**
+     * 窗口被真正关闭（用户点了右上角 × ）之后的收尾钩子。
+     * 默认什么也不做；错题复习页 / 拼写页可以覆写成“回主页”，
+     * 否则主页面已经被关掉、这里再关一次就变成“没有窗口但程序不退出”。
+     */
+    protected void onWindowClosed() {
+        // 默认什么也不做
+    }
+
+    /**
      * 点右上角关闭按钮时的行为。
-     * 默认 EXIT_ON_CLOSE（登录页/主页/拼写页关掉就退出程序）；
-     * 错题复习页是“从主页弹出的子页面”，覆写成 DISPOSE_ON_CLOSE，关掉它主页面还在。
+     * 默认 EXIT_ON_CLOSE（登录页/注册页/主页关掉就退出程序）；
+     * 错题复习页、拼写页是“从上一页弹出的子页面”，覆写成 DISPOSE_ON_CLOSE，
+     * 关闭时由 onWindowClosed() 带回主页面。
      */
     protected int defaultCloseOperation() {
         return JFrame.EXIT_ON_CLOSE;
@@ -119,7 +169,7 @@ abstract class BaseJFrame extends JFrame implements ActionListener {
 
     /**
      * 菜单栏钩子：子类可以往“菜单”里追加自己的菜单项。
-     * 主页用它加了“壁纸 → blue/brown/pink”；其它页面不用管。
+     * 主页用它加了“壁纸 → 星空 / 森林 / 猫咪 + 导入本地壁纸”；其它页面不用管。
      * 插入位置是在“退出/重新登录”之后、分割线之前。
      */
     protected void addExtraMenus(JMenu menu) {
@@ -182,8 +232,9 @@ abstract class BaseJFrame extends JFrame implements ActionListener {
      * 子类一般不需要改；如果某个页面想改成回主页，覆写这个方法即可。
      */
     protected void relogin() {
-        dispose();
-        new LoginJFrame(600, 450);
+        // 用 switchTo 而不是直接 dispose()：避免 dispose 触发 onWindowClosed，
+        // 在拼写页/错题页上又额外开一个主页窗口。
+        switchTo(() -> new LoginJFrame(600, 450));
     }
 
     /** 菜单“关于我们 → 制作团队”：统一弹团队信息 */

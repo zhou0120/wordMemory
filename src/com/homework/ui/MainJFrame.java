@@ -44,6 +44,7 @@ public class MainJFrame extends BaseJFrame {
     JMenuItem Item1;
     JMenuItem Item2;
     JMenuItem Item3;
+    JMenuItem itemReset;      // “恢复默认（无壁纸）”
 
 
     JPanel mainPanel;
@@ -76,9 +77,10 @@ public class MainJFrame extends BaseJFrame {
     // 当前登录用户名：打开拼写页时带过去，拼写页点“返回”才能回到同一个用户的主页面
     String userName = "";
 
-    // 壁纸：null 表示用浅色纯色主题（blue）；static 让从拼写页返回、主页面重建后选择仍保留
+    // 壁纸：null 表示用浅色纯色主题；static 让从拼写页返回、主页面重建后选择仍保留
     static Image wallpaperImage = null;
-    static final float WALLPAPER_ALPHA = 0.18f;   // 壁纸不透明度，调低避免喧宾夺主
+    // 说明：原来这里还有 WALLPAPER_ALPHA = 0.18f，自从壁纸改成不透明绘制后就没有任何地方用它了，
+    // 留着只会让人误以为还在做半透明，已删除。
 
     public MainJFrame(){}
     public MainJFrame(int width,int height, String username){
@@ -102,14 +104,17 @@ public class MainJFrame extends BaseJFrame {
         Item1 = new JMenuItem("星空(xingkong)");
         Item2 = new JMenuItem("森林(senlin)");
         Item3 = new JMenuItem("猫咪(maomi)");
+        itemReset = new JMenuItem("恢复默认（无壁纸）");   // 选了壁纸之后能退回纯色主题，原来是回不去的
         JMenuItem itemCustom = new JMenuItem("导入本地壁纸…");
         Item1.addActionListener(this);
         Item2.addActionListener(this);
         Item3.addActionListener(this);
+        itemReset.addActionListener(this);
         itemCustom.addActionListener(this);
         jMenu_background.add(Item1);
         jMenu_background.add(Item2);
         jMenu_background.add(Item3);
+        jMenu_background.add(itemReset);
         jMenu_background.addSeparator(); // 加一条分割线，区分自带壁纸和自定义壁纸
         jMenu_background.add(itemCustom);
         menu.add(jMenu_background);
@@ -263,8 +268,8 @@ public class MainJFrame extends BaseJFrame {
                     "词库为空", JOptionPane.WARNING_MESSAGE);
             return;
         }
-        this.dispose();
-        new WordJFrame(1000, 700, userName, words);
+        List<Word> finalWords = words;                 // lambda 里要用，先给个 final 引用
+        switchTo(() -> new WordJFrame(1000, 700, userName, finalWords));
     }
 
     private void initBottom(){
@@ -424,15 +429,17 @@ public class MainJFrame extends BaseJFrame {
             setWallpaper("senlin");
         } else if (obj == Item3) {
             setWallpaper("maomi");
+        } else if (obj == itemReset) {
+            resetWallpaper();
         } else if (obj instanceof JMenuItem && ((JMenuItem) obj).getText().equals("导入本地壁纸…")) {
             chooseLocalWallpaper();
         }
     }
 
-    /** 画主界面背景：如果有壁纸，直接铺满壁纸；如果没有，退回原来的三段纯色。 */
-    /** 画主界面背景：保留顶部和中部的纯色，只在底部（开始背诵下方）绘制壁纸。 */
+    /** 画主界面背景：顶部/中部保留纯色，只有底部（开始背诵下方）铺壁纸；没有壁纸时整页都是三段纯色。 */
     private void paintMainBackground(Graphics g, int w, int h){
-        Graphics2D g2 = (Graphics2D) g;
+        // 用 create() 拿一份副本：这里改了颜色/裁剪区域，不会污染调用方传进来的 Graphics
+        Graphics2D g2 = (Graphics2D) g.create();
         int unit = h / 7;
 
         // 1. 先画三段式纯色底色（保持层次感）
@@ -448,6 +455,7 @@ public class MainJFrame extends BaseJFrame {
             // 坐标 x=0, y=unit*2 (从2/7处开始), 宽度w, 高度(h - unit*2)
             drawWallpaperInArea(g2, 0, unit * 2, w, h - unit * 2);
         }
+        g2.dispose();
     }
         /** 弹出文件选择框，让用户选择本地图片作为壁纸 */
         private void chooseLocalWallpaper() {
@@ -535,7 +543,7 @@ public class MainJFrame extends BaseJFrame {
         g2c.dispose();
     }
 
-    /** 切换壁纸：blue = 现在的浅色主题（有 blue 图片则用图片）；brown = 棕色图片。 */
+    /** 切换壁纸：xingkong = 星空、senlin = 森林、maomi = 猫咪，图片在 data/wallpapers/ 下。 */
     private void setWallpaper(String name){
         Image img = loadWallpaper(name);
         if (img == null) {
@@ -544,7 +552,15 @@ public class MainJFrame extends BaseJFrame {
                     "缺少壁纸图片", JOptionPane.INFORMATION_MESSAGE);
             return;   // 没图片就不改变当前壁纸
         }
-        wallpaperImage = img;   // blue 没有图片时是 null → 回到现在的纯色主题
+        wallpaperImage = img;   // 换成新壁纸并立即重绘下半部分
+        if (mainPanel != null) {
+            mainPanel.repaint();
+        }
+    }
+
+    /** 恢复默认：把壁纸清空，回到三段纯色主题（原来没有这个入口，选了壁纸就退不回去）。 */
+    private void resetWallpaper(){
+        wallpaperImage = null;
         if (mainPanel != null) {
             mainPanel.repaint();
         }
@@ -938,8 +954,7 @@ public class MainJFrame extends BaseJFrame {
                 @Override public void mouseEntered(MouseEvent e) { hover = true;  repaint(); }
                 @Override public void mouseExited(MouseEvent e)  { hover = false; repaint(); }
                 @Override public void mouseClicked(MouseEvent e) {
-                    MainJFrame.this.dispose();
-                    new ReviewJFrame(800, 600, userName);
+                    switchTo(() -> new ReviewJFrame(800, 600, userName));
                 }
             });
         }

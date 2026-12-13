@@ -37,11 +37,14 @@ public class ReviewService {
         if (!file.exists()) {
             return wordList;                     // 还没背错过单词，正常返回空列表
         }
+        // 去重键：英文单词（转小写），保证同一个单词在错题集里只出现一次。
+        // 历史版本曾在每次答错时无脑追加，同一单词会出现多行，这里读的时候就清掉。
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
         try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 Word w = parseLine(line);
-                if (w != null) {
+                if (w != null && seen.add(w.getTranslate().toLowerCase())) {
                     wordList.add(w);
                 }
             }
@@ -80,7 +83,15 @@ public class ReviewService {
      * 每次写完立即关流，不用像以前那样在窗口里一直挂着 BufferedWriter。
      */
     public void saveWrongWord(Word word) {
-        if (word == null) {
+        if (word == null || word.getTranslate() == null) {
+            return;
+        }
+        String english = word.getTranslate().trim();
+        if (english.isEmpty()) {
+            return;                              // 没有英文单词的记录没有复习价值，直接忽略
+        }
+        // 已经在错题集里就不再追加：同一个单词反复答错，文件不应该越写越长
+        if (containsWord(english)) {
             return;
         }
         File dir = new File(WRONG_WORD_FILE).getParentFile();
@@ -94,6 +105,20 @@ public class ReviewService {
         } catch (IOException e) {
             System.err.println("[ReviewService] 写入错题失败: " + e.getMessage());
         }
+    }
+
+    /** 错题集里是否已经有这个英文单词（忽略大小写）。读文件出错时按“没有”处理，不影响继续写。 */
+    private boolean containsWord(String english) {
+        try {
+            for (Word w : LoadWrongWords()) {
+                if (w.getTranslate() != null && w.getTranslate().equalsIgnoreCase(english)) {
+                    return true;
+                }
+            }
+        } catch (RuntimeException e) {
+            System.err.println("[ReviewService] 检查重复失败: " + e.getMessage());
+        }
+        return false;
     }
 
     public boolean clearWrongWord() {

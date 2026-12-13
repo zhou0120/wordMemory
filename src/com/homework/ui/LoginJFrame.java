@@ -37,14 +37,50 @@ public class LoginJFrame extends BaseJFrame implements KeyListener {
     private void readUserInfo() throws IOException {
         List<String> userinfolist = readUsersbyline();
         for(String str : userinfolist){
-            String[] parts = str.split("&");
-            String userstr = parts[0];
-            String passwordstr = parts[1];
-            String username = userstr.split("=")[1];
-            String password = passwordstr.split("=")[1];
-            users.add(new User(username, password));
+            // 原来这里直接 parts[0]/parts[1]/split("=")[1]：
+            // 只要账号文件里混进一行手改坏的记录（比如少了 & 或 =），
+            // 就会抛 ArrayIndexOutOfBoundsException，登录页构造函数直接崩掉、程序打不开。
+            // 现在改成“解析不出来就跳过这一行”，坏行只影响它自己。
+            User user = parseUser(str);
+            if (user != null) {
+                users.add(user);
+            }
         }
         System.out.println(users);
+    }
+
+    /**
+     * 把一行 "username=xx&password=yy" 解析成 User。
+     * 用 indexOf 定位，不做 split，字段里带有空串也只会被判定为格式不对，不会数组越界。
+     *
+     * @return 解析失败（缺 & 、缺 = 或用户名为空）时返回 null
+     */
+    private User parseUser(String line) {
+        if (line == null) {
+            return null;
+        }
+        String str = line.trim();
+        int amp = str.indexOf('&');                 // & 之前是用户名段，之后是密码段
+        if (amp <= 0) {
+            System.err.println("[LoginJFrame] 账号行格式不对，已跳过: " + str);
+            return null;
+        }
+        String userPart = str.substring(0, amp);    // username=xx
+        String passPart = str.substring(amp + 1);   // password=yy
+
+        int eqUser = userPart.indexOf('=');
+        int eqPass = passPart.indexOf('=');
+        if (eqUser < 0 || eqPass < 0) {
+            System.err.println("[LoginJFrame] 账号行缺少 = ，已跳过: " + str);
+            return null;
+        }
+        String username = userPart.substring(eqUser + 1).trim();
+        String password = passPart.substring(eqPass + 1).trim();
+        if (username.isEmpty()) {
+            System.err.println("[LoginJFrame] 用户名为空，已跳过: " + str);
+            return null;
+        }
+        return new User(username, password);
     }
     private List<String> readUsersbyline() throws IOException {
         List<String> strlist = new ArrayList<>();

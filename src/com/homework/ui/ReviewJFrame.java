@@ -3,6 +3,7 @@ package com.homework.ui;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.util.ArrayList;
 import java.util.List;
 import javax.swing.*;
 import javax.swing.table.DefaultTableCellRenderer;
@@ -75,10 +76,20 @@ public class ReviewJFrame extends BaseJFrame {
 
     /* ================= 窗口策略：只覆写“和别的页不一样”的这两点 ================= */
 
-    /** 错题复习页是从主页弹出的子页面：关掉只关这扇窗，主页面还在 */
+    /**
+     * 错题复习页是从主页弹出的子页面：关掉只关这扇窗。
+     * 注意：主页在点“错题复习”卡片时就已经 dispose 了，所以关掉本页必须把主页开回来，
+     * 否则会变成“没有任何窗口、但 java 进程还挂着”的状态（见 onWindowClosed）。
+     */
     @Override
     protected int defaultCloseOperation() {
         return DISPOSE_ON_CLOSE;
+    }
+
+    /** 点右上角 × 关闭错题复习页：回到主页面（和页面上的“← 返回”一致）。 */
+    @Override
+    protected void onWindowClosed() {
+        new MainJFrame(1000, 700, username);
     }
 
     /** 表格至少要有 720×520 才不挤 */
@@ -320,14 +331,13 @@ public class ReviewJFrame extends BaseJFrame {
     protected void onAction(ActionEvent e) {
         Object obj = e.getSource();
         if (obj == backButton) {                  // 返回主页面，带上原用户名
-            this.dispose();
-            new MainJFrame(1000, 700, username);
+            switchTo(() -> new MainJFrame(1000, 700, username));
         } else if (obj == jButton) {
             if (words == null || words.isEmpty()) {
                 return;                                  // 按钮置灰时点不到，这里再兜一层
             }
-            this.dispose();
-            new WordJFrame(800, 600, username, words);
+            List<Word> wordsToSpell = new ArrayList<>(words);   // 传副本：拼写页会改自己的 list，不动这张表的数据源
+            switchTo(() -> new WordJFrame(800, 600, username, wordsToSpell));
         } else if (obj == ClearButton) {
             int choice = JOptionPane.showConfirmDialog(this,
                     "确定清空全部错题记录吗？", "清空错题集",

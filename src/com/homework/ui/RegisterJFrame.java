@@ -66,11 +66,10 @@ public class RegisterJFrame extends BaseJFrame implements ActionListener{
         try{
             List<String> userinfolist = readUsersbyline();
             for(String str : userinfolist){
-                String[] parts = str.split("&");
-                String userstr = parts[0];
-                String username = userstr.split("=")[1];
+                // 只取用户名：用 indexOf 定位，账号文件里混进坏行时不会数组越界把注册页搞崩
+                String username = parseUsername(str);
                 // 只要发现有一个人名字跟你要注册的名字一样，立刻返回 true（说明有重复）
-                if (username.equals(name)) {
+                if (username != null && username.equals(name)) {
                     return true;
                 }
             }
@@ -80,6 +79,22 @@ public class RegisterJFrame extends BaseJFrame implements ActionListener{
         }
         // 全部遍历完都没有触碰到上面的 return true，说明没重复，返回 false
         return false;
+    }
+
+    /** 从 "username=xx&password=yy" 里只取出用户名；格式不对返回 null（跳过该行）。 */
+    private String parseUsername(String line){
+        if (line == null) {
+            return null;
+        }
+        String str = line.trim();
+        int amp = str.indexOf('&');
+        String userPart = (amp >= 0) ? str.substring(0, amp) : str;   // 没有 & 时也尽量把用户名读出来
+        int eq = userPart.indexOf('=');
+        if (eq < 0) {
+            return null;
+        }
+        String username = userPart.substring(eq + 1).trim();
+        return username.isEmpty() ? null : username;
     }
     private List<String> readUsersbyline() throws IOException {
         List<String> strlist = new ArrayList<>();
@@ -98,16 +113,19 @@ public class RegisterJFrame extends BaseJFrame implements ActionListener{
         }
         return strlist;
     }
+    /**
+     * 把一行 "username=xx&password=yy" 追加到账号文件。
+     *
+     * 原来这里自己 try/catch 把 IOException 吞了，外层不管写没写成功都弹“注册成功”，
+     * 写盘失败时用户会以为注册好了、下次却登不上。现在改成往外抛，由调用方决定提示什么。
+     */
     private void Rigester(String username, String password) throws IOException {
         String line = "username=" + username + "&password=" + password;
-        try{
-            BufferedWriter bw = new BufferedWriter(new FileWriter("data/UserInfor.txt",true));
+        // 先补一个换行：账号文件最后一行可能没有换行符（手改过就会有），
+        // 直接 append 会和上一条记录粘成一行，导致新账号读不出来。
+        try (BufferedWriter bw = new BufferedWriter(new FileWriter("data/UserInfor.txt", true))) {
             bw.newLine();
             bw.write(line);
-            bw.close();
-        }
-        catch (IOException e){
-            e.printStackTrace();
         }
     }
     /** 只处理注册页自己的按钮；退出/重新登录/关于我们已由 BaseJFrame 接管 */
@@ -153,7 +171,11 @@ public class RegisterJFrame extends BaseJFrame implements ActionListener{
                     JOptionPane.showMessageDialog(this,"注册成功");
                 }
                 catch(IOException Err){
+                    // 写盘失败要说清楚，不能再假装注册成功
                     Err.printStackTrace();
+                    JOptionPane.showMessageDialog(this,
+                            "注册失败：账号信息没能写入文件。\n" + Err.getMessage(),
+                            "注册失败", JOptionPane.ERROR_MESSAGE);
                 }
             }
         }

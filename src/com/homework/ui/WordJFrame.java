@@ -24,6 +24,7 @@ public class WordJFrame extends BaseJFrame implements ActionListener {
     JPanel bottomPanel;
     JLabel chineseLabel;
     JLabel phoneticLabel;
+    JLabel hintLabel;                                         // 空输入时的红色提示，固定高度避免布局跳动
     JTextField textField;
     JButton jbutton;
     JButton back;
@@ -74,11 +75,22 @@ public class WordJFrame extends BaseJFrame implements ActionListener {
             JOptionPane.showMessageDialog(this,
                     "这个词库里没有单词，先回主页导入或选择一个词库吧。",
                     "词库为空", JOptionPane.WARNING_MESSAGE);
-            dispose();
-            new MainJFrame(1000, 700, userName);
+            // 用 switchTo：标记“我在跳转”，基类就不会再把本窗口 setVisible(true) 显示出来
+            switchTo(() -> new MainJFrame(1000, 700, userName));
             return;
         }
         initPanel();
+    }
+
+    /** 右上角 × 关闭拼写页：回主页，而不是直接退出整个程序（和“← 返回”保持一致）。 */
+    @Override
+    protected int defaultCloseOperation() {
+        return DISPOSE_ON_CLOSE;
+    }
+
+    @Override
+    protected void onWindowClosed() {
+        new MainJFrame(1000, 700, userName);
     }
 
     private void initPanel(){
@@ -198,6 +210,15 @@ public class WordJFrame extends BaseJFrame implements ActionListener {
         centerPanel.add(phoneticLabel);
         centerPanel.add(Box.createRigidArea(new Dimension(0, 26)));
         centerPanel.add(textField);
+
+        // 空输入提示：默认只放一个空格占高度，出错时才显示红字，布局不会上下跳
+        hintLabel = new JLabel(" ", SwingConstants.CENTER);
+        hintLabel.setFont(new Font("PingFang SC", Font.PLAIN, 12));
+        hintLabel.setForeground(new Color(0xC0392B));
+        hintLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+        hintLabel.setPreferredSize(new Dimension(420, 18));
+        hintLabel.setMaximumSize(new Dimension(420, 18));
+        centerPanel.add(hintLabel);
         centerPanel.add(Box.createVerticalGlue());         // 下方弹性留白
         root.add(centerPanel, BorderLayout.CENTER);
 
@@ -242,21 +263,28 @@ public class WordJFrame extends BaseJFrame implements ActionListener {
     protected void onAction(ActionEvent e) {
         Object obj = e.getSource();
         if (obj == back) {                            // 返回按钮：关掉拼写页，带原用户名回到主页面
-            this.dispose();
-            new MainJFrame(1000, 700, userName);
+            switchTo(() -> new MainJFrame(1000, 700, userName));
         }
         else if(obj == jbutton){
             String ans = textField.getText();
-            // === 新增：防空拦截 ===
+            // 空输入原来直接 return，界面毫无反应，用户会以为按钮失灵。
+            // 现在给一行红字提示，并把光标放回输入框。
             if (ans == null || ans.trim().isEmpty()) {
-                return; // 没输入内容，直接忽略，什么都不做
+                showHint("请先输入单词，再点“下一个”");
+                textField.requestFocusInWindow();
+                return;
             }
-            if(!ans.equals(sp.findWord(count).getTranslate())){
+            showHint(" ");                            // 有输入了就把提示清掉
+
+            Word current = sp.findWord(count);        // 当前题只取一次，避免下面重复调用
+            // 判分不能直接 equals：用户多打一个空格、或者首字母大写，都不该算错
+            if(!ans.trim().equalsIgnoreCase(current.getTranslate().trim())){
                 // 错题交给 ReviewService 落盘：统一逗号格式（中文,音标,英文），写完立即关流
-                reviewService.saveWrongWord(sp.findWord(count));
+                // ReviewService 内部会去重，同一个单词反复答错不会写重复行
+                reviewService.saveWrongWord(current);
                 ErrCount++;
-                list.add(new Word(sp.findWord(count)));
-                JOptionPane.showMessageDialog(this, sp.findWord(count).getTranslate());
+                list.add(new Word(current));
+                JOptionPane.showMessageDialog(this, current.getTranslate());
             } else {
                 MainJFrame.todayDone++;   // 只有拼写正确才累计到主页“今日单词”进度条
             }
@@ -275,15 +303,25 @@ public class WordJFrame extends BaseJFrame implements ActionListener {
                 }
                 JOptionPane.showMessageDialog(this, sb.toString());
 
-                // 二选一：重新开始 or 关闭窗口返回上层
+                // 原来这里不问用户就直接重置、重开一轮，注释写的“二选一”并没有实现。
+                // 现在真的二选一：再来一轮 / 回主页面。
+                int choice = JOptionPane.showConfirmDialog(this,
+                        "要再来一轮吗？\n选“否”回到主页面。",
+                        "本轮结束", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+
                 count = 0;
                 ErrCount = 0;
                 list.clear();
-                initPanel();
-                revalidate();
-                repaint();
-                // 👇 新增代码：把“抢焦点”的操作放到队列最后，避开回车余波
-                SwingUtilities.invokeLater(() -> textField.requestFocusInWindow());
+
+                if (choice == JOptionPane.YES_OPTION) {
+                    initPanel();
+                    revalidate();
+                    repaint();
+                    // 把“抢焦点”的操作放到队列最后，避开回车余波
+                    SwingUtilities.invokeLater(() -> textField.requestFocusInWindow());
+                } else {
+                    switchTo(() -> new MainJFrame(1000, 700, userName));
+                }
                 return;
             }
 
@@ -291,8 +329,15 @@ public class WordJFrame extends BaseJFrame implements ActionListener {
             initPanel();   // 按新的 count 重新渲染中文/音标/输入框/按钮（内部会 setContentPane 替换旧内容）
             revalidate();
             repaint();
-            // 👇 新增代码：等界面刷新完，乖乖把光标放回输入框
+            // 等界面刷新完，乖乖把光标放回输入框
             SwingUtilities.invokeLater(() -> textField.requestFocusInWindow());
+        }
+    }
+
+    /** 在输入框下方显示一行红色提示；传 " " 表示清空（保留高度）。 */
+    private void showHint(String text) {
+        if (hintLabel != null) {
+            hintLabel.setText(text == null || text.isEmpty() ? " " : text);
         }
     }
 
